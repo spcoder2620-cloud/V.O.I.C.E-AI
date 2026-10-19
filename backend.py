@@ -33,17 +33,27 @@ brain_lock = threading.Lock()
 
 
 def run_brain(message):
-    """Run the existing brain while capturing its research log."""
+    """Run the existing brain while capturing its research log.
+
+    brain.respond() normally returns a reply string, but for an image
+    request it returns (reply_text, image_url) instead — so unpack
+    that case and always hand back a consistent 3-tuple."""
     buffer = io.StringIO()
 
     with brain_lock:
         with contextlib.redirect_stdout(buffer):
-            reply = brain.respond(
+            result = brain.respond(
                 message
             )
 
+    if isinstance(result, tuple):
+        reply, image_url = result
+    else:
+        reply, image_url = result, None
+
     return (
         str(reply or ""),
+        image_url,
         buffer.getvalue().strip()
     )
 
@@ -158,9 +168,7 @@ class Handler(BaseHTTPRequestHandler):
                     "Request body is empty."
                 )
 
-            # Raised from 100_000 so a pasted video transcript (often
-            # tens of thousands of characters, JSON-wrapped) actually fits.
-            if length > 400_000:
+            if length > 50_000:
                 raise ValueError(
                     "Request body is too large."
                 )
@@ -190,21 +198,24 @@ class Handler(BaseHTTPRequestHandler):
                     "Message cannot be empty."
                 )
 
-            # Raised from 10_000 so "learn transcript: ..." can carry a
-            # real transcript (roughly a 2-hour video's worth of speech).
-            if len(message) > 200_000:
+            if len(message) > 20_000:
                 raise ValueError(
                     "Message is too long."
                 )
 
-            reply, research = run_brain(
+            reply, image_url, research = run_brain(
                 message
             )
 
-            self.send_json({
+            payload = {
                 "reply": reply,
                 "research": research
-            })
+            }
+
+            if image_url:
+                payload["image"] = image_url
+
+            self.send_json(payload)
 
         except json.JSONDecodeError:
             self.send_json(

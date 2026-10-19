@@ -25,6 +25,7 @@ from smart import SmartEngine
 from web import Web, Text
 from youtube import YouTube
 from opinion import OpinionEngine
+from image import ImageEngine
 
 
 MEMORY_FILE = Path("voice_memory.json")
@@ -40,54 +41,6 @@ OPINION_TRIGGER_RE = re.compile(
     r"true|false|stance|believe)\b",
     re.I
 )
-
-# "learn transcript: <title>" then the transcript on the next line(s) —
-# this exists so the person can paste a video's transcript straight in
-# instead of relying on fetching it from YouTube, which can be blocked
-# (see youtube.py).
-TRANSCRIPT_PREFIX_RE = re.compile(
-    r"^\s*learn\s+transcript\s*:?\s*",
-    re.I
-)
-
-
-def parse_transcript_command(message):
-    """Returns (title, transcript) if the message is a
-    "learn transcript" command, else None. Accepts either:
-        learn transcript: <title>
-        <transcript...>
-    or, for a single-line paste with no newline available:
-        learn transcript: <title> || <transcript...>
-    If no title is given either way, one is drawn from the opening of
-    the transcript itself."""
-    match = TRANSCRIPT_PREFIX_RE.match(message)
-
-    if not match:
-        return None
-
-    rest = message[match.end():]
-
-    if "\n" in rest:
-        title, body = rest.split("\n", 1)
-    elif "||" in rest:
-        title, body = rest.split("||", 1)
-    else:
-        title, body = "", rest
-
-    title = title.strip()
-    body = body.strip()
-
-    if not body:
-        return None
-
-    if not title:
-        opening = Text.sentences(body)
-        title = opening[0] if opening else body
-
-        if len(title) > 80:
-            title = title[:80].rsplit(" ", 1)[0] + "..."
-
-    return title, body
 
 
 class Memory:
@@ -723,18 +676,11 @@ class Voice:
                 link
             )
 
-        # A pasted transcript, explicitly flagged with "learn transcript:",
-        # also takes priority over normal conversation handling.
-        transcript_command = parse_transcript_command(
-            message
-        )
-
-        if transcript_command:
-            title, body = transcript_command
-
-            return self.learn_from_transcript(
-                title,
-                body
+        # A request for a picture takes priority over normal research/
+        # conversation handling, too.
+        if ImageEngine.wants_image(message):
+            return self.generate_image(
+                message
             )
 
         self.learner.learn(
@@ -939,10 +885,9 @@ class Voice:
         return None
 
     def _learn_from_text(self, title, transcript, source_domain, source_url):
-        """Shared by learn_from_youtube() and learn_from_transcript():
-        turns a block of text into stored facts plus an evidence-checked
-        opinion. Returns the opinion dict, or None if nothing in the
-        text was usable."""
+        """Used by learn_from_youtube(): turns a block of text into
+        stored facts plus an evidence-checked opinion. Returns the
+        opinion dict, or None if nothing in the text was usable."""
         topic = SmartEngine.topic(
             title
         )
@@ -1087,29 +1032,29 @@ class Voice:
             opinion
         )
 
-    def learn_from_transcript(self, title, transcript):
+    def generate_image(self, message):
+        """Returns (reply_text, image_url): a rhyming line plus a URL the
+        frontend renders as an <img>. The image itself is rendered on
+        request by Pollinations when that URL is fetched — nothing is
+        downloaded or stored here."""
+        prompt = ImageEngine.extract_prompt(
+            message
+        )
+
         print()
         print(
-            "> reading the transcript you gave me..."
+            "> turning that into an image prompt: "
+            + prompt
+        )
+        print(
+            "> asking the renderer to draw it..."
         )
 
-        opinion = self._learn_from_text(
-            title,
-            transcript,
-            "pasted transcript",
-            ""
+        url = ImageEngine.build_url(
+            prompt
         )
 
-        if opinion is None:
-            return (
-                '"I read "' + title + '" from end to end,\n'
-                'but found no steady claims that evidence could defend."'
-            )
-
-        return VoiceLanguage.opinion_formed(
-            title,
-            opinion
-        )
+        return VoiceLanguage.image_made(prompt), url
 
     def conversation(
         self,
@@ -1232,16 +1177,28 @@ class Voice:
                     message
                 )
 
+                if isinstance(response, tuple):
+                    text, image_url = response
+                else:
+                    text, image_url = response, None
+
                 print()
                 print(
                     "V.O.I.C.E.:"
                 )
-                print(response)
+                print(text)
+
+                if image_url:
+                    print(
+                        "> image: "
+                        + image_url
+                    )
+
                 print()
 
                 self.memory.add_conversation(
                     message,
-                    response
+                    text
                 )
 
             except KeyboardInterrupt:

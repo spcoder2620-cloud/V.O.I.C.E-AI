@@ -241,3 +241,10 @@ class VoiceLanguage:
             '"The sources have been used; I have no fresh thread to show,\n'
             'Ask another angle and I can seek a different flow."'
         )
+
+    @classmethod
+    def image_made(cls, prompt: str) -> str:
+        return (
+            '"You asked for a picture, and here it comes to light,\n'
+            'A rendering of "' + prompt + '," conjured out of the night."'
+        )

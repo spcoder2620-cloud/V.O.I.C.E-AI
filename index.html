@@ -16,6 +16,9 @@ body{overflow:hidden}
 #screen{flex:1;overflow:auto;padding:11px 14px 18px;white-space:pre-wrap;word-break:break-word;line-height:1.45}
 #screen::-webkit-scrollbar{width:10px}#screen::-webkit-scrollbar-track{background:#050505}#screen::-webkit-scrollbar-thumb{background:#222}
 .line{margin:0 0 7px}.system{color:#929292}.research{color:#666}.prompt{color:#6dfc78}.reply{color:#d7d7d7}.heading{color:#82c7ff}.error{color:#ff6a6a}
+.image-wrap{margin:4px 0 11px}
+.image-wrap img{display:block;max-width:100%;max-height:60vh;border:1px solid #333;border-radius:4px;background:#111}
+.image-caption{margin-top:5px;color:#666;font-size:12px}
 .inputrow{display:flex;align-items:flex-start;flex:0 0 auto;padding:0 14px 14px}
 .prompttext{color:#6dfc78;margin-right:8px;white-space:nowrap;line-height:1.45;padding-top:1px}
 #input{flex:1;min-width:0;background:transparent;border:0;outline:0;resize:none;overflow-y:hidden;color:#d7d7d7;caret-color:#fff;font:inherit;line-height:1.45;padding:0;max-height:220px}
@@ -31,8 +34,7 @@ body{overflow:hidden}
   </div>
   <div id="screen">
     <div class="line heading">V . O . I . C . E .</div>
-    <div class="line system">Type a question, paste a YouTube link, or paste a transcript as:</div>
-    <div class="line system">learn transcript: &lt;title&gt; (then Shift+Enter, then the transcript)</div>
+    <div class="line system">Type a question, paste a YouTube link, or ask for a picture of something.</div>
     <div class="line"></div>
   </div>
   <form class="inputrow" id="form">
@@ -45,6 +47,14 @@ const BACKEND_URL = "https://v-o-i-c-e-ai.onrender.com/chat";
 const screen=document.getElementById("screen"),form=document.getElementById("form"),input=document.getElementById("input");
 function addLine(text,cls){const el=document.createElement("div");el.className="line "+(cls||"system");el.textContent=text;screen.appendChild(el);screen.scrollTop=screen.scrollHeight}
 function addBlock(text,cls){String(text||"").split("\n").forEach(x=>addLine(x,cls))}
+function addImage(url){
+ const wrap=document.createElement("div");wrap.className="image-wrap";
+ const img=document.createElement("img");img.src=url;img.alt="generated image";img.loading="lazy";
+ const cap=document.createElement("div");cap.className="image-caption";cap.textContent="rendering...";
+ img.addEventListener("load",()=>{cap.remove();screen.scrollTop=screen.scrollHeight});
+ img.addEventListener("error",()=>{cap.textContent="the image could not be rendered.";cap.classList.add("error")});
+ wrap.appendChild(img);wrap.appendChild(cap);screen.appendChild(wrap);screen.scrollTop=screen.scrollHeight;
+}
 function resize(){input.style.height="auto";input.style.height=Math.min(input.scrollHeight,220)+"px"}
 input.addEventListener("input",resize);
 input.addEventListener("keydown",e=>{
@@ -63,6 +73,7 @@ form.addEventListener("submit",async e=>{
   const data=await r.json(); if(!r.ok||data.error)throw new Error(data.error||"Backend error");
   if(data.research){addLine("");addBlock(data.research,"research")}
   if(data.reply){addLine("");addLine("V.O.I.C.E.:","heading");addBlock(data.reply,"reply")}
+  if(data.image){addLine("");addImage(data.image)}
   addLine("");
  }catch(err){addLine("");addLine("ERROR: "+err.message,"error");addLine("")}
  finally{input.disabled=false;input.focus()}
