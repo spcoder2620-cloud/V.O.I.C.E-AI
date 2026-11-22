@@ -6,6 +6,7 @@ fetch). Pulled out of voice.py so other modules (youtube.py) can use
 the same HTTP/text plumbing without importing voice.py itself.
 """
 
+import base64
 import html
 import re
 import urllib.error
@@ -74,6 +75,33 @@ class Web:
 
         return results
 
+    @staticmethod
+    def _unwrap_bing_redirect(url):
+        """Bing's organic results don't link to the destination page
+        directly - they link to a bing.com/ck/a tracking redirect with
+        the real URL base64-encoded in the 'u' query parameter (prefixed
+        with an 'a1' marker). Decode that so callers get the actual
+        site instead of a bing.com link that collapses every result
+        into the same "domain" and leads nowhere useful."""
+        parsed = urllib.parse.urlparse(url)
+
+        if not parsed.netloc.lower().endswith("bing.com"):
+            return url
+
+        params = urllib.parse.parse_qs(parsed.query)
+        encoded = params.get("u", [None])[0]
+
+        if not encoded or not encoded.startswith("a1"):
+            return url
+
+        payload = encoded[2:]
+        padded = payload + "=" * (-len(payload) % 4)
+
+        try:
+            return base64.urlsafe_b64decode(padded).decode("utf-8", errors="ignore")
+        except (ValueError, UnicodeDecodeError):
+            return url
+
     def _search_bing(self, query, amount=6):
         encoded = urllib.parse.quote_plus(query)
         url = "https://www.bing.com/search?q=" + encoded
@@ -94,9 +122,15 @@ class Web:
         seen = set()
 
         for raw_url, raw_title, tail in result_pattern.findall(page):
-            url = html.unescape(raw_url)
+            url = self._unwrap_bing_redirect(html.unescape(raw_url))
 
             if not url.startswith(("http://", "https://")) or url in seen:
+                continue
+
+            # A link that is still on bing.com after unwrapping is a Bing
+            # feature (maps, images, "people also ask") rather than an
+            # independent source - skip it instead of "reading" Bing itself.
+            if urllib.parse.urlparse(url).netloc.lower().endswith("bing.com"):
                 continue
 
             seen.add(url)
