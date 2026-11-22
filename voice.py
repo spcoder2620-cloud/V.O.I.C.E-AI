@@ -27,19 +27,26 @@ from youtube import YouTube
 from opinion import OpinionEngine
 from image import ImageEngine
 
-
 MEMORY_FILE = Path("voice_memory.json")
 
 FOLLOWUP_RE = re.compile(
-    r"^(tell me more|go on|keep going|continue|what else|"
-    r"and then|more)\b",
-    re.I
+    r"^(tell me more|go on|keep going|continue|what else|" r"and then|more)\b", re.I
 )
 
 OPINION_TRIGGER_RE = re.compile(
     r"\b(think|opinion|agree|disagree|right|wrong|correct|incorrect|"
     r"true|false|stance|believe)\b",
-    re.I
+    re.I,
+)
+
+# Imperative research requests have no question word ("tell me about
+# fusion", "look up the history of jazz") but are clearly asking for
+# the same research pipeline as a "what is X" question.
+IMPERATIVE_RESEARCH_RE = re.compile(
+    r"^(tell me (about|more about)|look up|research|"
+    r"give me (info|information|details|an overview) (on|about)|"
+    r"find out about|what's the deal with|fill me in on)\b",
+    re.I,
 )
 
 
@@ -49,7 +56,7 @@ class Memory:
             "facts": {},
             "conversations": [],
             "learned_topics": {},
-            "opinions": {}
+            "opinions": {},
         }
         self.load()
 
@@ -58,118 +65,69 @@ class Memory:
             return
 
         try:
-            with open(
-                MEMORY_FILE,
-                "r",
-                encoding="utf-8"
-            ) as f:
+            with open(MEMORY_FILE, "r", encoding="utf-8") as f:
                 loaded = json.load(f)
 
             if isinstance(loaded, dict):
-                self.data.update(
-                    loaded
-                )
+                self.data.update(loaded)
 
-        except (
-            OSError,
-            json.JSONDecodeError
-        ):
-            print(
-                "> memory could not be loaded; "
-                "using a fresh memory layer."
-            )
+        except (OSError, json.JSONDecodeError):
+            print("> memory could not be loaded; " "using a fresh memory layer.")
 
     def save(self):
         try:
-            with open(
-                MEMORY_FILE,
-                "w",
-                encoding="utf-8"
-            ) as f:
-                json.dump(
-                    self.data,
-                    f,
-                    indent=2,
-                    ensure_ascii=False
-                )
+            with open(MEMORY_FILE, "w", encoding="utf-8") as f:
+                json.dump(self.data, f, indent=2, ensure_ascii=False)
         except OSError:
             pass
 
     def remember(self, key, value):
-        self.data.setdefault(
-            "facts",
-            {}
-        )[key] = value
+        self.data.setdefault("facts", {})[key] = value
         self.save()
 
     def get(self, key):
-        return self.data.get(
-            "facts",
-            {}
-        ).get(key)
+        return self.data.get("facts", {}).get(key)
 
-    def add_conversation(
-        self,
-        user,
-        response
-    ):
-        self.data.setdefault(
-            "conversations",
-            []
-        ).append({
-            "user": user,
-            "response": response
-        })
-
-        self.data["conversations"] = (
-            self.data["conversations"][-250:]
+    def add_conversation(self, user, response):
+        self.data.setdefault("conversations", []).append(
+            {"user": user, "response": response}
         )
+
+        self.data["conversations"] = self.data["conversations"][-250:]
 
         self.save()
 
-    def learn_topic(
-        self,
-        topic,
-        information
-    ):
-        topics = self.data.setdefault(
-            "learned_topics",
-            {}
-        )
+    def learn_topic(self, topic, information):
+        topics = self.data.setdefault("learned_topics", {})
 
-        topics.setdefault(
-            topic,
-            []
-        ).append(
-            information
-        )
+        topics.setdefault(topic, []).append(information)
 
-        topics[topic] = (
-            topics[topic][-60:]
-        )
+        topics[topic] = topics[topic][-60:]
 
         self.save()
 
 
 class Question:
-    GREETINGS = {
-        "hi", "hello", "hey", "yo",
-        "sup", "hiya", "howdy", "greetings"
-    }
+    GREETINGS = {"hi", "hello", "hey", "yo", "sup", "hiya", "howdy", "greetings"}
 
     CASUAL = {
-        "thanks", "thank", "cool", "nice",
-        "awesome", "okay", "ok", "lol",
-        "haha", "aight"
+        "thanks",
+        "thank",
+        "cool",
+        "nice",
+        "awesome",
+        "okay",
+        "ok",
+        "lol",
+        "haha",
+        "aight",
     }
 
     @classmethod
     def classify(cls, text):
         stripped = text.strip()
         lower = stripped.lower()
-        words = set(
-            Text.words(stripped)
-        )
+        words = set(Text.words(stripped))
 
         if lower in cls.GREETINGS:
             return "greeting"
@@ -181,14 +139,36 @@ class Question:
         if stripped.endswith("?"):
             return "research"
 
+        if IMPERATIVE_RESEARCH_RE.match(stripped):
+            return "research"
+
         question_words = {
-            "what", "why", "how", "when",
-            "where", "who", "which", "does",
-            "did", "can", "could", "would",
-            "should", "explain", "define",
-            "find", "search", "latest", "news",
-            "current", "today", "recent",
-            "compare", "difference"
+            "what",
+            "why",
+            "how",
+            "when",
+            "where",
+            "who",
+            "which",
+            "does",
+            "did",
+            "can",
+            "could",
+            "would",
+            "should",
+            "explain",
+            "define",
+            "find",
+            "search",
+            "latest",
+            "news",
+            "current",
+            "today",
+            "recent",
+            "compare",
+            "difference",
+            "research",
+            "overview",
         }
 
         if words & question_words:
@@ -211,14 +191,10 @@ class Question:
             r"^(please\s+)?(can you\s+|could you\s+|would you\s+)?",
             "",
             base,
-            flags=re.I
+            flags=re.I,
         ).strip()
 
-        candidates = [
-            q1,
-            q2 + " explanation",
-            q2 + " overview facts"
-        ]
+        candidates = [q1, q2 + " explanation", q2 + " overview facts"]
 
         result = []
         seen = set()
@@ -252,18 +228,10 @@ class Research:
         print()
         print("> thinking about what to search...")
 
-        for query in Question.search_queries(
-            question
-        ):
-            print(
-                "> searching: "
-                + query
-            )
+        for query in Question.search_queries(question):
+            print("> searching: " + query)
 
-            results = self.web.search(
-                query,
-                amount=6
-            )
+            results = self.web.search(query, amount=6)
 
             for result in results:
                 url = result["url"]
@@ -272,9 +240,7 @@ class Research:
                     continue
 
                 seen_urls.add(url)
-                all_results.append(
-                    result
-                )
+                all_results.append(result)
 
         if not all_results:
             print("> no web results found.")
@@ -285,32 +251,26 @@ class Research:
 
         # Prefer a wide range of sites.
         for result in all_results[:18]:
-            domain = self.web.domain(
-                result["url"]
-            )
+            domain = self.web.domain(result["url"])
 
             if domain in seen_domains:
                 continue
 
             seen_domains.add(domain)
 
-            print(
-                "> went to '"
-                + domain
-                + "'"
-            )
+            print("> went to '" + domain + "'")
 
-            page_text = self.web.read(
-                result["url"]
-            )
+            page_text = self.web.read(result["url"])
 
             if page_text:
-                pages.append({
-                    "title": result["title"],
-                    "url": result["url"],
-                    "domain": domain,
-                    "text": page_text
-                })
+                pages.append(
+                    {
+                        "title": result["title"],
+                        "url": result["url"],
+                        "domain": domain,
+                        "text": page_text,
+                    }
+                )
 
             # Stop once enough independent pages have been read.
             if len(pages) >= 8:
@@ -321,100 +281,65 @@ class Research:
             return []
 
         print()
-        print(
-            "> "
-            + str(len(pages))
-            + " sources found"
-        )
+        print("> " + str(len(pages)) + " sources found")
         print("> analyzing similar instances...")
 
-        facts = self.extract_facts(
-            question,
-            pages
-        )
+        facts = self.extract_facts(question, pages)
 
         print("> comparing information...")
-        facts = self.compare(
-            facts
-        )
+        facts = self.compare(facts)
 
         print("> checking for agreement across sources...")
         print("> checking for useful differences...")
         print("> forming answer...")
 
-        self.learn_research(
-            question,
-            facts
-        )
+        self.learn_research(question, facts)
 
         return facts
 
-    def extract_facts(
-        self,
-        question,
-        pages
-    ):
-        keywords = set(
-            Text.keywords(question)
-        )
+    def extract_facts(self, question, pages):
+        keywords = set(Text.keywords(question))
 
         candidates = []
 
         # Search-result snippets are often cleaner than whole webpages,
         # so use them as additional evidence when available.
         for page in pages:
-            snippets = [
-                page.get(
-                    "snippet",
-                    ""
-                )
-            ]
+            snippets = [page.get("snippet", "")]
 
             for snippet in snippets:
-                clean = SmartEngine.clean_evidence(
-                    snippet
-                )
+                clean = SmartEngine.clean_evidence(snippet)
 
                 if not clean:
                     continue
 
-                words = set(
-                    Text.words(clean)
-                )
+                words = set(Text.words(clean))
 
-                if not (
-                    words & keywords
-                ):
+                if not (words & keywords):
                     continue
 
-                candidates.append({
-                    "sentence": clean,
-                    "source": page["domain"],
-                    "title": page["title"],
-                    "url": page["url"],
-                    "score": 4.0
-                })
+                candidates.append(
+                    {
+                        "sentence": clean,
+                        "source": page["domain"],
+                        "title": page["title"],
+                        "url": page["url"],
+                        "score": 4.0,
+                    }
+                )
 
         for page in pages:
             count = 0
 
-            for sentence in Text.sentences(
-                page["text"]
-            ):
-                sentence = SmartEngine.clean_evidence(
-                    sentence
-                )
+            for sentence in Text.sentences(page["text"]):
+                sentence = SmartEngine.clean_evidence(sentence)
 
                 if not 45 <= len(sentence) <= 520:
                     continue
 
-                words = set(
-                    Text.words(sentence)
-                )
+                words = set(Text.words(sentence))
 
-                overlap = len(
-                    words & keywords
-                )
+                overlap = len(words & keywords)
 
                 if overlap == 0:
                     continue
@@ -422,18 +347,21 @@ class Research:
                 low = sentence.lower()
 
                 # Avoid menus, author bios, references and other junk.
-                if any(marker in low for marker in (
-                    "skip to main content",
-                    "create an account",
-                    "sign in",
-                    "subscribe",
-                    "cookie policy",
-                    "external links",
-                    "isbn",
-                    "doi:",
-                    "references",
-                    "copyright"
-                )):
+                if any(
+                    marker in low
+                    for marker in (
+                        "skip to main content",
+                        "create an account",
+                        "sign in",
+                        "subscribe",
+                        "cookie policy",
+                        "external links",
+                        "isbn",
+                        "doi:",
+                        "references",
+                        "copyright",
+                    )
+                ):
                     continue
 
                 score = overlap * 2.0
@@ -450,35 +378,30 @@ class Research:
                     " used to ",
                     " allows ",
                     " results in ",
-                    " developed by "
+                    " developed by ",
                 ):
-                    if marker in (
-                        " " + low + " "
-                    ):
+                    if marker in (" " + low + " "):
                         score += 1.4
 
-                if (
-                    90 <= len(sentence) <= 380
-                ):
+                if 90 <= len(sentence) <= 380:
                     score += 1.0
 
-                candidates.append({
-                    "sentence": sentence,
-                    "source": page["domain"],
-                    "title": page["title"],
-                    "url": page["url"],
-                    "score": score
-                })
+                candidates.append(
+                    {
+                        "sentence": sentence,
+                        "source": page["domain"],
+                        "title": page["title"],
+                        "url": page["url"],
+                        "score": score,
+                    }
+                )
 
                 count += 1
 
                 if count >= 25:
                     break
 
-        candidates.sort(
-            key=lambda item: item["score"],
-            reverse=True
-        )
+        candidates.sort(key=lambda item: item["score"], reverse=True)
 
         return candidates[:120]
 
@@ -489,49 +412,24 @@ class Research:
         common = Counter()
 
         for fact in facts:
-            for word in set(
-                Text.words(
-                    fact["sentence"]
-                )
-            ):
-                if (
-                    word not in Text.STOPWORDS
-                    and len(word) > 3
-                ):
+            for word in set(Text.words(fact["sentence"])):
+                if word not in Text.STOPWORDS and len(word) > 3:
                     common[word] += 1
 
         for fact in facts:
-            words = set(
-                Text.words(
-                    fact["sentence"]
-                )
-            )
+            words = set(Text.words(fact["sentence"]))
 
-            fact["agreement"] = sum(
-                common[word]
-                for word in words
-                if word in common
-            )
+            fact["agreement"] = sum(common[word] for word in words if word in common)
 
-            fact["final_score"] = (
-                fact["score"]
-                + fact["agreement"] * 0.15
-            )
+            fact["final_score"] = fact["score"] + fact["agreement"] * 0.15
 
-        facts.sort(
-            key=lambda item: item["final_score"],
-            reverse=True
-        )
+        facts.sort(key=lambda item: item["final_score"], reverse=True)
 
         chosen = []
         signatures = []
 
         for fact in facts:
-            signature = set(
-                Text.words(
-                    fact["sentence"]
-                )
-            )
+            signature = set(Text.words(fact["sentence"]))
 
             if not signature:
                 continue
@@ -539,43 +437,25 @@ class Research:
             duplicate = False
 
             for old in signatures:
-                smaller = min(
-                    len(signature),
-                    len(old)
-                )
+                smaller = min(len(signature), len(old))
 
-                if (
-                    smaller
-                    and
-                    len(signature & old)
-                    / smaller > 0.72
-                ):
+                if smaller and len(signature & old) / smaller > 0.72:
                     duplicate = True
                     break
 
             if duplicate:
                 continue
 
-            chosen.append(
-                fact
-            )
-            signatures.append(
-                signature
-            )
+            chosen.append(fact)
+            signatures.append(signature)
 
             if len(chosen) >= 40:
                 break
 
         return chosen
 
-    def learn_research(
-        self,
-        question,
-        facts
-    ):
-        topic = SmartEngine.topic(
-            question
-        )
+    def learn_research(self, question, facts):
+        topic = SmartEngine.topic(question)
 
         for fact in facts[:25]:
             self.memory.learn_topic(
@@ -584,15 +464,13 @@ class Research:
                     "sentence": fact["sentence"],
                     "source": fact["source"],
                     "title": fact["title"],
-                    "url": fact["url"]
-                }
+                    "url": fact["url"],
+                },
             )
 
         print(
             "> learned "
-            + str(
-                min(25, len(facts))
-            )
+            + str(min(25, len(facts)))
             + " useful findings about "
             + topic
             + "."
@@ -605,44 +483,19 @@ class Learner:
 
     def learn(self, message):
         patterns = [
-            (
-                r"my name is (.+)",
-                "name"
-            ),
-            (
-                r"i am called (.+)",
-                "name"
-            ),
-            (
-                r"my favourite colour is (.+)",
-                "favourite_colour"
-            ),
-            (
-                r"my favorite colour is (.+)",
-                "favourite_colour"
-            ),
-            (
-                r"my favourite color is (.+)",
-                "favourite_colour"
-            ),
-            (
-                r"my favorite color is (.+)",
-                "favourite_colour"
-            )
+            (r"my name is (.+)", "name"),
+            (r"i am called (.+)", "name"),
+            (r"my favourite colour is (.+)", "favourite_colour"),
+            (r"my favorite colour is (.+)", "favourite_colour"),
+            (r"my favourite color is (.+)", "favourite_colour"),
+            (r"my favorite color is (.+)", "favourite_colour"),
         ]
 
         for pattern, key in patterns:
-            match = re.search(
-                pattern,
-                message,
-                re.I
-            )
+            match = re.search(pattern, message, re.I)
 
             if match:
-                self.memory.remember(
-                    key,
-                    match.group(1).strip()
-                )
+                self.memory.remember(key, match.group(1).strip())
                 return True
 
         return False
@@ -651,12 +504,8 @@ class Learner:
 class Voice:
     def __init__(self):
         self.memory = Memory()
-        self.learner = Learner(
-            self.memory
-        )
-        self.research = Research(
-            self.memory
-        )
+        self.learner = Learner(self.memory)
+        self.research = Research(self.memory)
         self.youtube = YouTube()
 
         self.last_facts = []
@@ -667,125 +516,71 @@ class Voice:
         # A YouTube link anywhere in the message takes priority: go learn
         # the video (title, transcript, an evidence-checked opinion)
         # instead of treating the link as a normal question.
-        link = self.youtube.find_link(
-            message
-        )
+        link = self.youtube.find_link(message)
 
         if link:
-            return self.learn_from_youtube(
-                link
-            )
+            return self.learn_from_youtube(link)
 
         # A request for a picture takes priority over normal research/
         # conversation handling, too.
         if ImageEngine.wants_image(message):
-            return self.generate_image(
-                message
-            )
+            return self.generate_image(message)
 
-        self.learner.learn(
-            message
-        )
+        self.learner.learn(message)
 
-        opinion_reply = self.opinion_question(
-            message
-        )
+        opinion_reply = self.opinion_question(message)
 
         if opinion_reply:
             return opinion_reply
 
         # Follow-up questions reuse the previous research pass first.
-        if (
-            FOLLOWUP_RE.match(
-                message.strip()
-            )
-            and self.last_facts
-        ):
+        if FOLLOWUP_RE.match(message.strip()) and self.last_facts:
             print()
-            print(
-                "> continuing from the previous research..."
-            )
+            print("> continuing from the previous research...")
 
             evidence = SmartEngine.rank(
-                self.last_question,
-                self.last_facts,
-                limit=7,
-                avoid=self.used_sentences
+                self.last_question, self.last_facts, limit=7, avoid=self.used_sentences
             )
 
             if evidence:
-                self.used_sentences.extend(
-                    evidence
-                )
+                self.used_sentences.extend(evidence)
 
                 plan = SmartEngine.synthesize(
-                    SmartEngine.topic(
-                        self.last_question
-                    ),
+                    SmartEngine.topic(self.last_question),
                     evidence,
-                    question=self.last_question
+                    question=self.last_question,
                 )
 
-                return VoiceLanguage.speak_answer(
-                    plan
-                )
+                return VoiceLanguage.speak_answer(plan)
 
             return VoiceLanguage.no_more_evidence()
 
-        kind = Question.classify(
-            message
-        )
+        kind = Question.classify(message)
 
-        if kind in (
-            "greeting",
-            "casual"
-        ):
-            return VoiceLanguage.casual(
-                message
-            )
+        if kind in ("greeting", "casual"):
+            return VoiceLanguage.casual(message)
 
         if kind != "research":
-            return self.conversation(
-                message
-            )
+            return self.conversation(message)
 
         # Summary appears only when we actually research.
         print()
-        print(
-            "> interpreting your question..."
-        )
+        print("> interpreting your question...")
         print()
-        print(
-            "V.O.I.C.E.:"
-        )
-        print(
-            '"'
-            + VoiceLanguage.opening_summary(
-                message
-            )
-            + '"'
-        )
+        print("V.O.I.C.E.:")
+        print('"' + VoiceLanguage.opening_summary(message) + '"')
         print()
 
-        facts = self.research.investigate(
-            message
-        )
+        facts = self.research.investigate(message)
 
         # Fresh research has priority.
         if not facts:
             remembered = SmartEngine.from_memory(
-                message,
-                self.memory.data.get(
-                    "learned_topics",
-                    {}
-                )
+                message, self.memory.data.get("learned_topics", {})
             )
 
             if remembered:
-                print(
-                    "> fresh research was unavailable; "
-                    "using learned knowledge."
-                )
+                print("> fresh research was unavailable; " "using learned knowledge.")
 
                 facts = [
                     {
@@ -793,7 +588,7 @@ class Voice:
                         "source": "local memory",
                         "title": "V.O.I.C.E. memory",
                         "url": "",
-                        "score": 1.0
+                        "score": 1.0,
                     }
                     for sentence in remembered[:10]
                 ]
@@ -804,38 +599,23 @@ class Voice:
                 'I would rather admit that than invent what is not there."'
             )
 
-        evidence = SmartEngine.rank(
-            message,
-            facts,
-            limit=7
-        )
+        evidence = SmartEngine.rank(message, facts, limit=7)
 
         plan = SmartEngine.synthesize(
-            SmartEngine.topic(message),
-            evidence,
-            question=message
+            SmartEngine.topic(message), evidence, question=message
         )
 
         self.last_facts = facts
         self.last_question = message
-        self.used_sentences = list(
-            evidence
-        )
+        self.used_sentences = list(evidence)
 
-        return VoiceLanguage.speak_answer(
-            plan
-        )
+        return VoiceLanguage.speak_answer(plan)
 
-    def memory_question(
-        self,
-        message
-    ):
+    def memory_question(self, message):
         lower = message.lower()
 
         if "what is my name" in lower:
-            name = self.memory.get(
-                "name"
-            )
+            name = self.memory.get("name")
 
             if name:
                 return (
@@ -849,10 +629,7 @@ class Voice:
         """If the person seems to be asking what V.O.I.C.E. thinks about
         something it has already formed an opinion on, answer from that
         instead of silently ignoring stored opinions."""
-        opinions = self.memory.data.get(
-            "opinions",
-            {}
-        )
+        opinions = self.memory.data.get("opinions", {})
 
         if not opinions:
             return None
@@ -860,27 +637,20 @@ class Voice:
         if not OPINION_TRIGGER_RE.search(message):
             return None
 
-        words = set(
-            Text.keywords(message)
-        )
+        words = set(Text.keywords(message))
 
         best_topic = None
         best_overlap = 0
 
         for topic in opinions:
-            overlap = len(
-                words & set(Text.keywords(topic))
-            )
+            overlap = len(words & set(Text.keywords(topic)))
 
             if overlap > best_overlap:
                 best_overlap = overlap
                 best_topic = topic
 
         if best_topic and best_overlap >= 1:
-            return VoiceLanguage.recall_opinion(
-                best_topic,
-                opinions[best_topic]
-            )
+            return VoiceLanguage.recall_opinion(best_topic, opinions[best_topic])
 
         return None
 
@@ -888,48 +658,36 @@ class Voice:
         """Used by learn_from_youtube(): turns a block of text into
         stored facts plus an evidence-checked opinion. Returns the
         opinion dict, or None if nothing in the text was usable."""
-        topic = SmartEngine.topic(
-            title
-        )
+        topic = SmartEngine.topic(title)
 
-        keywords = set(
-            Text.keywords(title)
-        )
+        keywords = set(Text.keywords(title))
 
         facts = []
 
-        for sentence in Text.sentences(
-            transcript
-        ):
-            sentence = SmartEngine.clean_evidence(
-                sentence
-            )
+        for sentence in Text.sentences(transcript):
+            sentence = SmartEngine.clean_evidence(sentence)
 
             if not 45 <= len(sentence) <= 520:
                 continue
 
-            overlap = len(
-                set(Text.words(sentence)) & keywords
-            )
+            overlap = len(set(Text.words(sentence)) & keywords)
 
-            facts.append({
-                "sentence": sentence,
-                "source": source_domain,
-                "title": title,
-                "url": source_url or "",
-                "score": 1.0 + overlap * 1.5
-            })
+            facts.append(
+                {
+                    "sentence": sentence,
+                    "source": source_domain,
+                    "title": title,
+                    "url": source_url or "",
+                    "score": 1.0 + overlap * 1.5,
+                }
+            )
 
         if not facts:
             return None
 
-        facts = self.research.compare(
-            facts
-        )
+        facts = self.research.compare(facts)
 
-        print(
-            "> learning what it says..."
-        )
+        print("> learning what it says...")
 
         for fact in facts[:25]:
             self.memory.learn_topic(
@@ -938,36 +696,21 @@ class Voice:
                     "sentence": fact["sentence"],
                     "source": fact["source"],
                     "title": fact["title"],
-                    "url": fact["url"]
-                }
+                    "url": fact["url"],
+                },
             )
 
-        print(
-            "> checking its claims against independent sources..."
-        )
+        print("> checking its claims against independent sources...")
 
-        corroboration_facts = self.research.investigate(
-            title
-        )
+        corroboration_facts = self.research.investigate(title)
 
-        corroboration = [
-            fact["sentence"] for fact in corroboration_facts
-        ]
+        corroboration = [fact["sentence"] for fact in corroboration_facts]
 
-        claims = OpinionEngine.extract_claims(
-            transcript
-        )
+        claims = OpinionEngine.extract_claims(transcript)
 
-        opinion = OpinionEngine.form_opinion(
-            topic,
-            claims,
-            corroboration
-        )
+        opinion = OpinionEngine.form_opinion(topic, claims, corroboration)
 
-        self.memory.data.setdefault(
-            "opinions",
-            {}
-        )[topic] = opinion
+        self.memory.data.setdefault("opinions", {})[topic] = opinion
 
         self.memory.save()
 
@@ -975,20 +718,16 @@ class Voice:
 
     def learn_from_youtube(self, url):
         print()
-        print(
-            "> found a YouTube link; fetching the video..."
-        )
+        print("> found a YouTube link; fetching the video...")
 
-        title, transcript = self.youtube.fetch(
-            url
-        )
+        title, transcript = self.youtube.fetch(url)
 
         if not title:
             if self.youtube.last_error == "blocked":
                 return (
                     '"YouTube is turning away requests sent from where I run,\n'
-                    'too many automated calls already, it seems, from this one.\n'
-                    'Wait a little while and try that link again,\n'
+                    "too many automated calls already, it seems, from this one.\n"
+                    "Wait a little while and try that link again,\n"
                     'or paste the transcript straight into the line."'
                 )
 
@@ -1005,21 +744,14 @@ class Voice:
 
         if not transcript:
             return (
-                '"I found the video titled ' + title + ',\n'
-                'but no captions were there for me to read and weigh —\n'
+                '"I found the video titled ' + title + ",\n"
+                "but no captions were there for me to read and weigh —\n"
                 'paste the transcript in yourself and I will learn it today."'
             )
 
-        print(
-            "> reading the transcript..."
-        )
+        print("> reading the transcript...")
 
-        opinion = self._learn_from_text(
-            title,
-            transcript,
-            "youtube.com",
-            url
-        )
+        opinion = self._learn_from_text(title, transcript, "youtube.com", url)
 
         if opinion is None:
             return (
@@ -1027,44 +759,27 @@ class Voice:
                 'but found no steady claims that evidence could defend."'
             )
 
-        return VoiceLanguage.opinion_formed(
-            title,
-            opinion
-        )
+        return VoiceLanguage.opinion_formed(title, opinion)
 
     def generate_image(self, message):
         """Returns (reply_text, image_url): a rhyming line plus a URL the
         frontend renders as an <img>. The image itself is rendered on
         request by Pollinations when that URL is fetched — nothing is
         downloaded or stored here."""
-        prompt = ImageEngine.extract_prompt(
-            message
-        )
+        prompt = ImageEngine.extract_prompt(message)
 
         print()
-        print(
-            "> turning that into an image prompt: "
-            + prompt
-        )
-        print(
-            "> asking the renderer to draw it..."
-        )
+        print("> turning that into an image prompt: " + prompt)
+        print("> asking the renderer to draw it...")
 
-        url = ImageEngine.build_url(
-            prompt
-        )
+        url = ImageEngine.build_url(prompt)
 
         return VoiceLanguage.image_made(prompt), url
 
-    def conversation(
-        self,
-        message
-    ):
+    def conversation(self, message):
         lower = message.lower().strip()
 
-        memory_response = self.memory_question(
-            message
-        )
+        memory_response = self.memory_question(message)
 
         if memory_response:
             return memory_response
@@ -1076,96 +791,54 @@ class Voice:
             )
 
         if "who are you" in lower or "what are you" in lower:
-            return VoiceLanguage.casual(
-                message
-            )
+            return VoiceLanguage.casual(message)
 
         # A long statement may still be asking for context.
-        if len(
-            Text.words(message)
-        ) >= 12:
+        if len(Text.words(message)) >= 12:
             print()
-            print(
-                "> detecting a request for context..."
-            )
+            print("> detecting a request for context...")
 
-            facts = self.research.investigate(
-                message
-            )
+            facts = self.research.investigate(message)
 
             if facts:
-                evidence = SmartEngine.rank(
-                    message,
-                    facts,
-                    limit=7
-                )
+                evidence = SmartEngine.rank(message, facts, limit=7)
 
                 plan = SmartEngine.synthesize(
-                    SmartEngine.topic(message),
-                    evidence,
-                    question=message
+                    SmartEngine.topic(message), evidence, question=message
                 )
 
                 self.last_facts = facts
                 self.last_question = message
-                self.used_sentences = list(
-                    evidence
-                )
+                self.used_sentences = list(evidence)
 
-                return VoiceLanguage.speak_answer(
-                    plan
-                )
+                return VoiceLanguage.speak_answer(plan)
 
-        return VoiceLanguage.casual(
-            message
-        )
+        return VoiceLanguage.casual(message)
 
     def start(self):
         print()
-        print(
-            "╔══════════════════════════════════════════════════╗"
-        )
-        print(
-            "║                 V . O . I . C . E                ║"
-        )
-        print(
-            "╚══════════════════════════════════════════════════╝"
-        )
+        print("╔══════════════════════════════════════════════════╗")
+        print("║                 V . O . I . C . E                ║")
+        print("╚══════════════════════════════════════════════════╝")
         print()
-        print(
-            "  BRAIN ........ ONLINE"
-        )
-        print(
-            "  MEMORY ....... ONLINE"
-        )
-        print(
-            "  NETWORK ...... READY"
-        )
+        print("  BRAIN ........ ONLINE")
+        print("  MEMORY ....... ONLINE")
+        print("  NETWORK ...... READY")
         print()
-        print(
-            "  Ask a question and I will research it, compare it,"
-        )
-        print(
-            "  learn useful findings, and answer you in rhyme."
-        )
+        print("  Ask a question and I will research it, compare it,")
+        print("  learn useful findings, and answer you in rhyme.")
         print()
-        print(
-            "  Type 'quit' to terminate."
-        )
+        print("  Type 'quit' to terminate.")
         print()
 
         while True:
             try:
-                message = input(
-                    "YOU: "
-                ).strip()
+                message = input("YOU: ").strip()
 
                 if not message:
                     continue
 
-                if message.lower() in {
-                    "quit", "exit", "shutdown"
-                }:
+                if message.lower() in {"quit", "exit", "shutdown"}:
                     print()
                     print(
                         'V.O.I.C.E.: "The conversation can end, and begin again;\n'
@@ -1173,9 +846,7 @@ class Voice:
                     )
                     break
 
-                response = self.respond(
-                    message
-                )
+                response = self.respond(message)
 
                 if isinstance(response, tuple):
                     text, image_url = response
@@ -1183,23 +854,15 @@ class Voice:
                     text, image_url = response, None
 
                 print()
-                print(
-                    "V.O.I.C.E.:"
-                )
+                print("V.O.I.C.E.:")
                 print(text)
 
                 if image_url:
-                    print(
-                        "> image: "
-                        + image_url
-                    )
+                    print("> image: " + image_url)
 
                 print()
 
-                self.memory.add_conversation(
-                    message,
-                    text
-                )
+                self.memory.add_conversation(message, text)
 
             except KeyboardInterrupt:
                 print()
@@ -1211,12 +874,8 @@ class Voice:
 
             except Exception as error:
                 print()
-                print(
-                    "V.O.I.C.E. ERROR:"
-                )
-                print(
-                    str(error)
-                )
+                print("V.O.I.C.E. ERROR:")
+                print(str(error))
                 print()
 
 

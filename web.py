@@ -15,7 +15,6 @@ from collections import Counter
 
 from smart import SmartEngine
 
-
 USER_AGENT = (
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
     "AppleWebKit/605.1.15 (KHTML, like Gecko) "
@@ -28,47 +27,26 @@ class Text:
 
     @staticmethod
     def words(text):
-        return re.findall(
-            r"[A-Za-z0-9']+",
-            text.lower()
-        )
+        return re.findall(r"[A-Za-z0-9']+", text.lower())
 
     @classmethod
     def keywords(cls, text):
         return Counter(
             word
             for word in cls.words(text)
-            if (
-                word not in cls.STOPWORDS
-                and len(word) >= 3
-            )
+            if (word not in cls.STOPWORDS and len(word) >= 3)
         )
 
     @staticmethod
     def sentences(text):
         # Keep newline and punctuation boundaries. This avoids turning an
         # entire webpage into one giant sentence.
-        chunks = re.split(
-            r"(?:\n+|(?<=[.!?])\s+)",
-            text
-        )
-        return [
-            re.sub(
-                r"\s+",
-                " ",
-                chunk
-            ).strip()
-            for chunk in chunks
-            if chunk.strip()
-        ]
+        chunks = re.split(r"(?:\n+|(?<=[.!?])\s+)", text)
+        return [re.sub(r"\s+", " ", chunk).strip() for chunk in chunks if chunk.strip()]
 
     @staticmethod
     def clean(text):
-        return re.sub(
-            r"\s+",
-            " ",
-            text
-        ).strip()
+        return re.sub(r"\s+", " ", text).strip()
 
 
 class Web:
@@ -76,38 +54,74 @@ class Web:
         try:
             request = urllib.request.Request(
                 url,
-                headers={
-                    "User-Agent": USER_AGENT,
-                    "Accept-Language": "en-US,en;q=0.9"
-                }
+                headers={"User-Agent": USER_AGENT, "Accept-Language": "en-US,en;q=0.9"},
             )
 
-            with urllib.request.urlopen(
-                request,
-                timeout=timeout
-            ) as response:
-                return response.read().decode(
-                    "utf-8",
-                    errors="ignore"
-                )
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read().decode("utf-8", errors="ignore")
 
-        except (
-            urllib.error.URLError,
-            urllib.error.HTTPError,
-            TimeoutError,
-            OSError
-        ):
+        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError):
             return ""
 
     def search(self, query, amount=6):
-        encoded = urllib.parse.quote_plus(
-            query
+        """DuckDuckGo first; if it returns nothing (blocked, rate-limited,
+        markup change) fall back to Bing rather than going back to the
+        caller empty-handed."""
+        results = self._search_duckduckgo(query, amount)
+
+        if not results:
+            results = self._search_bing(query, amount)
+
+        return results
+
+    def _search_bing(self, query, amount=6):
+        encoded = urllib.parse.quote_plus(query)
+        url = "https://www.bing.com/search?q=" + encoded
+
+        page = self.request(url)
+
+        if not page:
+            return []
+
+        result_pattern = re.compile(
+            r'<li class="b_algo"[^>]*>.*?'
+            r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>'
+            r"(.*?)</li>",
+            flags=re.I | re.S,
         )
 
-        url = (
-            "https://html.duckduckgo.com/html/?q="
-            + encoded
-        )
+        results = []
+        seen = set()
+
+        for raw_url, raw_title, tail in result_pattern.findall(page):
+            url = html.unescape(raw_url)
+
+            if not url.startswith(("http://", "https://")) or url in seen:
+                continue
+
+            seen.add(url)
+
+            title = Text.clean(html.unescape(re.sub(r"<[^>]+>", "", raw_title)))
+
+            snippet_match = re.search(r"<p[^>]*>(.*?)</p>", tail, flags=re.I | re.S)
+
+            snippet = ""
+            if snippet_match:
+                snippet = Text.clean(
+                    html.unescape(re.sub(r"<[^>]+>", "", snippet_match.group(1)))
+                )
+
+            results.append({"title": title, "url": url, "snippet": snippet})
+
+            if len(results) >= amount:
+                break
+
+        return results
+
+    def _search_duckduckgo(self, query, amount=6):
+        encoded = urllib.parse.quote_plus(query)
+
+        url = "https://html.duckduckgo.com/html/?q=" + encoded
 
         page = self.request(url)
 
@@ -118,11 +132,11 @@ class Web:
         result_pattern = re.compile(
             r'<a[^>]+class="result__a"'
             r'[^>]+href="([^"]+)"'
-            r'[^>]*>(.*?)</a>'
-            r'(.*?)(?:'
+            r"[^>]*>(.*?)</a>"
+            r"(.*?)(?:"
             r'<a[^>]+class="result__url"'
-            r'|</div>\s*</div>)',
-            flags=re.I | re.S
+            r"|</div>\s*</div>)",
+            flags=re.I | re.S,
         )
 
         results = []
@@ -133,34 +147,20 @@ class Web:
             raw_title = match.group(2)
             tail = match.group(3)
 
-            title = re.sub(
-                r"<[^>]+>",
-                "",
-                raw_title
-            )
+            title = re.sub(r"<[^>]+>", "", raw_title)
 
-            title = Text.clean(
-                html.unescape(title)
-            )
+            title = Text.clean(html.unescape(title))
 
-            url = html.unescape(
-                raw_url
-            )
+            url = html.unescape(raw_url)
 
-            parsed = urllib.parse.urlparse(
-                url
-            )
+            parsed = urllib.parse.urlparse(url)
 
-            params = urllib.parse.parse_qs(
-                parsed.query
-            )
+            params = urllib.parse.parse_qs(parsed.query)
 
             if "uddg" in params:
                 url = params["uddg"][0]
 
-            if not url.startswith(
-                ("http://", "https://")
-            ):
+            if not url.startswith(("http://", "https://")):
                 continue
 
             if url in seen:
@@ -170,37 +170,21 @@ class Web:
 
             snippet_match = re.search(
                 r'<a[^>]+class="result__snippet"'
-                r'[^>]*>(.*?)</a>|'
+                r"[^>]*>(.*?)</a>|"
                 r'<div[^>]+class="result__snippet"'
-                r'[^>]*>(.*?)</div>',
+                r"[^>]*>(.*?)</div>",
                 tail,
-                flags=re.I | re.S
+                flags=re.I | re.S,
             )
 
             snippet = ""
 
             if snippet_match:
-                snippet = (
-                    snippet_match.group(1)
-                    or snippet_match.group(2)
-                    or ""
-                )
+                snippet = snippet_match.group(1) or snippet_match.group(2) or ""
 
-                snippet = Text.clean(
-                    html.unescape(
-                        re.sub(
-                            r"<[^>]+>",
-                            "",
-                            snippet
-                        )
-                    )
-                )
+                snippet = Text.clean(html.unescape(re.sub(r"<[^>]+>", "", snippet)))
 
-            results.append({
-                "title": title,
-                "url": url,
-                "snippet": snippet
-            })
+            results.append({"title": title, "url": url, "snippet": snippet})
 
             if len(results) >= amount:
                 break
@@ -209,44 +193,22 @@ class Web:
         # the simpler link parser so search does not completely fail.
         if not results:
             pattern = (
-                r'<a[^>]+class="result__a"'
-                r'[^>]+href="([^"]+)"'
-                r'[^>]*>(.*?)</a>'
+                r'<a[^>]+class="result__a"' r'[^>]+href="([^"]+)"' r"[^>]*>(.*?)</a>"
             )
 
-            for raw_url, raw_title in re.findall(
-                pattern,
-                page,
-                flags=re.I | re.S
-            ):
-                title = Text.clean(
-                    html.unescape(
-                        re.sub(
-                            r"<[^>]+>",
-                            "",
-                            raw_title
-                        )
-                    )
-                )
+            for raw_url, raw_title in re.findall(pattern, page, flags=re.I | re.S):
+                title = Text.clean(html.unescape(re.sub(r"<[^>]+>", "", raw_title)))
 
-                url = html.unescape(
-                    raw_url
-                )
+                url = html.unescape(raw_url)
 
-                parsed = urllib.parse.urlparse(
-                    url
-                )
+                parsed = urllib.parse.urlparse(url)
 
-                params = urllib.parse.parse_qs(
-                    parsed.query
-                )
+                params = urllib.parse.parse_qs(parsed.query)
 
                 if "uddg" in params:
                     url = params["uddg"][0]
 
-                if not url.startswith(
-                    ("http://", "https://")
-                ):
+                if not url.startswith(("http://", "https://")):
                     continue
 
                 if url in seen:
@@ -254,11 +216,7 @@ class Web:
 
                 seen.add(url)
 
-                results.append({
-                    "title": title,
-                    "url": url,
-                    "snippet": ""
-                })
+                results.append({"title": title, "url": url, "snippet": ""})
 
                 if len(results) >= amount:
                     break
@@ -275,45 +233,28 @@ class Web:
             r"<script.*?</script>",
             r"<style.*?</style>",
             r"<svg.*?</svg>",
-            r"<!--.*?-->"
+            r"<!--.*?-->",
         ):
-            page = re.sub(
-                pattern,
-                " ",
-                page,
-                flags=re.I | re.S
-            )
+            page = re.sub(pattern, " ", page, flags=re.I | re.S)
 
         # Preserve block boundaries so the brain can recover real sentences.
         page = re.sub(
             r"</?(p|div|br|li|h[1-6]|article|section|main|header|footer|blockquote)[^>]*>",
             "\n",
             page,
-            flags=re.I
+            flags=re.I,
         )
 
-        page = re.sub(
-            r"<[^>]+>",
-            " ",
-            page
-        )
+        page = re.sub(r"<[^>]+>", " ", page)
 
-        page = html.unescape(
-            page
-        )
+        page = html.unescape(page)
 
-        return re.sub(
-            r"[ \t]+",
-            " ",
-            page
-        ).strip()
+        return re.sub(r"[ \t]+", " ", page).strip()
 
     @staticmethod
     def domain(url):
         try:
-            domain = urllib.parse.urlparse(
-                url
-            ).netloc.lower()
+            domain = urllib.parse.urlparse(url).netloc.lower()
 
             if domain.startswith("www."):
                 domain = domain[4:]

@@ -13,14 +13,13 @@ import random
 import re
 import urllib.parse
 
-
 IMAGE_TRIGGER_RE = re.compile(
     r"\b(draw|paint|sketch|render|illustrate|visuali[sz]e)\b"
     r"|\b(generate|create|make|show)\b.{0,25}"
     r"\b(image|picture|photo|drawing|painting|illustration|artwork|art|wallpaper)\b"
     r"|\b(image|picture|photo|drawing|painting|illustration|artwork)\s+of\b"
     r"|^\s*(image|imagine|picture)\s*:",
-    re.I
+    re.I,
 )
 
 # Strips the request's own framing ("draw me a picture of ...", "generate
@@ -34,7 +33,7 @@ PROMPT_STRIP_RE = re.compile(
     r"(image|picture|photo|drawing|painting|illustration|artwork|art|wallpaper)?"
     r"|(image|imagine|picture)\b"
     r")\s*(of|:)?\s*",
-    re.I
+    re.I,
 )
 
 
@@ -43,16 +42,11 @@ class ImageEngine:
 
     @classmethod
     def wants_image(cls, message):
-        return bool(
-            IMAGE_TRIGGER_RE.search(message or "")
-        )
+        return bool(IMAGE_TRIGGER_RE.search(message or ""))
 
     @classmethod
     def extract_prompt(cls, message):
-        prompt = PROMPT_STRIP_RE.sub(
-            "",
-            (message or "").strip()
-        )
+        prompt = PROMPT_STRIP_RE.sub("", (message or "").strip())
 
         prompt = prompt.strip(" .,:;!?")
 
@@ -64,18 +58,12 @@ class ImageEngine:
         request needs to be made here, the frontend's <img> tag does
         the fetching. A random seed keeps repeated prompts from always
         returning the exact same image."""
-        encoded = urllib.parse.quote(
-            prompt,
-            safe=""
-        )
+        encoded = urllib.parse.quote(prompt, safe="")
 
         seed = random.randint(0, 999_999)
 
-        query = urllib.parse.urlencode({
-            "width": width,
-            "height": height,
-            "seed": seed,
-            "nologo": "true"
-        })
+        query = urllib.parse.urlencode(
+            {"width": width, "height": height, "seed": seed, "nologo": "true"}
+        )
 
         return cls.BASE_URL + encoded + "?" + query

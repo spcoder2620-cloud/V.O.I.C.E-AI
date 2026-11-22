@@ -52,20 +52,22 @@ class VoiceLanguage:
                 "Then give you the clearest meaning that the evidence has in store."
             )
 
-        return random.choice([
-            (
-                "Your question seeks an answer that is hidden from the view,\n"
-                "So I'll sort through what is known and separate old from new.\n"
-                "I'll compare the sources and weigh what they agree,\n"
-                "Then shape the strongest answer and return it here to thee."
-            ),
-            (
-                "You have asked a question; now the search can start,\n"
-                "I'll sift through information and keep the useful part.\n"
-                "The weaker claims will fade while stronger evidence stays,\n"
-                "Then I'll return with something clear and worthy of your gaze."
-            ),
-        ])
+        return random.choice(
+            [
+                (
+                    "Your question seeks an answer that is hidden from the view,\n"
+                    "So I'll sort through what is known and separate old from new.\n"
+                    "I'll compare the sources and weigh what they agree,\n"
+                    "Then shape the strongest answer and return it here to thee."
+                ),
+                (
+                    "You have asked a question; now the search can start,\n"
+                    "I'll sift through information and keep the useful part.\n"
+                    "The weaker claims will fade while stronger evidence stays,\n"
+                    "Then I'll return with something clear and worthy of your gaze."
+                ),
+            ]
+        )
 
     @classmethod
     def speak_answer(cls, answer: str) -> str:
@@ -80,11 +82,7 @@ class VoiceLanguage:
         text = re.sub(r"https?://\\S+", "", text)
         text = re.sub(r"\\s+", " ", text).strip().strip('"')
 
-        pieces = [
-            p.strip(" .,:;")
-            for p in text.split("||")
-            if p.strip()
-        ]
+        pieces = [p.strip(" .,:;") for p in text.split("||") if p.strip()]
 
         if not pieces:
             pieces = [text]
@@ -99,7 +97,7 @@ class VoiceLanguage:
         rhyme_pairs = [
             "That is the central idea, stated clearly and plain.",
             "That is the central idea, and the evidence says the same.",
-            "Those details fit together and make the pattern plain."
+            "Those details fit together and make the pattern plain.",
         ]
 
         for i, detail in enumerate(details):
@@ -109,25 +107,15 @@ class VoiceLanguage:
                 )
                 lines.append(detail + ".")
             elif i == 1:
-                lines.append(
-                    "Another part of the evidence extends that view,"
-                )
-                lines.append(
-                    detail + "."
-                )
+                lines.append("Another part of the evidence extends that view,")
+                lines.append(detail + ".")
             else:
-                lines.append(
-                    "And one final point helps the meaning come through:"
-                )
-                lines.append(
-                    detail + "."
-                )
+                lines.append("And one final point helps the meaning come through:")
+                lines.append(detail + ".")
 
         # A restrained ending keeps the answer coherent even though the
         # underlying system has no generative language model.
-        lines.append(
-            rhyme_pairs[min(len(details), len(rhyme_pairs) - 1)]
-        )
+        lines.append(rhyme_pairs[min(len(details), len(rhyme_pairs) - 1)])
 
         return '"' + "\n".join(lines) + '"'
 
@@ -135,10 +123,7 @@ class VoiceLanguage:
     def casual(cls, message: str) -> str:
         q = message.lower().strip()
 
-        if q in {
-            "hi", "hello", "hey", "yo",
-            "greetings", "hiya", "howdy"
-        }:
+        if q in {"hi", "hello", "hey", "yo", "greetings", "hiya", "howdy"}:
             return (
                 '"Hello, the question is yours to say,\n'
                 'Tell me what you seek today."'
@@ -168,29 +153,28 @@ class VoiceLanguage:
         reason = opinion.get("reason", "").rstrip(" .")
         confidence = opinion.get("confidence", "low")
 
-        intro = (
-            'I have gone through "' + title + '," word by word and line,'
-        )
+        intro = 'I have gone through "' + title + '," word by word and line,'
 
         if stance == "agrees":
             verdict = "and one claim it makes, the wider evidence does align:"
             claim_line = claim + "." if claim else ""
             backing = (
-                reason + "." if reason else
-                "Other sources lean the same direction, though the sample stays thin."
+                reason + "."
+                if reason
+                else "Other sources lean the same direction, though the sample stays thin."
             )
         elif stance == "disagrees":
             verdict = "but one claim it makes, the wider evidence pulls apart:"
             claim_line = claim + "." if claim else ""
             backing = (
-                reason + "." if reason else
-                "Independent sources point another way instead."
+                reason + "."
+                if reason
+                else "Independent sources point another way instead."
             )
         else:
             verdict = "yet no single claim stood confirmed by evidence I could find:"
             claim_line = (
-                claim + "." if claim else
-                "the claims stayed too scattered to weigh."
+                claim + "." if claim else "the claims stayed too scattered to weigh."
             )
             backing = "I will hold this loosely until better evidence arrives."
 
@@ -218,20 +202,25 @@ class VoiceLanguage:
 
         lead = {
             "agrees": "I lean toward agreeing with what I learned on " + topic + ":",
-            "disagrees": "I lean toward disagreeing with what I learned on " + topic + ":",
+            "disagrees": "I lean toward disagreeing with what I learned on "
+            + topic
+            + ":",
             "uncertain": "I have not formed a confident view on " + topic + " yet:",
         }[stance]
 
         body = (
-            claim + "."
-            if claim else
-            "the evidence so far has not been enough to say."
+            claim + "." if claim else "the evidence so far has not been enough to say."
         )
 
         return (
-            '"' + lead + "\n"
-            + body + "\n"
-            + "I hold this with " + confidence + " confidence, based on what I could weigh."
+            '"'
+            + lead
+            + "\n"
+            + body
+            + "\n"
+            + "I hold this with "
+            + confidence
+            + " confidence, based on what I could weigh."
             + '"'
         )
 

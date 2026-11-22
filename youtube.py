@@ -21,7 +21,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-
 # YouTube routinely blocks plain scripted requests from datacenter IPs
 # (like Render's) with a 403, or detours EU-geolocated requests through
 # a cookie-consent page before the real HTML loads. A fuller browser
@@ -34,8 +33,7 @@ BROWSER_HEADERS = {
         "Chrome/124.0.0.0 Safari/537.36"
     ),
     "Accept": (
-        "text/html,application/xhtml+xml,application/xml;"
-        "q=0.9,image/webp,*/*;q=0.8"
+        "text/html,application/xhtml+xml,application/xml;" "q=0.9,image/webp,*/*;q=0.8"
     ),
     "Accept-Language": "en-US,en;q=0.9",
     "Cookie": "CONSENT=YES+1",
@@ -46,7 +44,7 @@ YOUTUBE_RE = re.compile(
     r"(https?://(?:www\.|m\.)?youtube\.com/(?:watch\?v=|shorts/|live/)"
     r"[\w-]+(?:[&?][^\s\"'<>]*)?"
     r"|https?://youtu\.be/[\w-]+(?:\?[^\s\"'<>]*)?)",
-    re.I
+    re.I,
 )
 
 
@@ -64,20 +62,11 @@ class YouTube:
         swallowed as a bare empty string."""
         for attempt in range(retries + 1):
             try:
-                request = urllib.request.Request(
-                    url,
-                    headers=BROWSER_HEADERS
-                )
+                request = urllib.request.Request(url, headers=BROWSER_HEADERS)
 
-                with urllib.request.urlopen(
-                    request,
-                    timeout=timeout
-                ) as response:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
                     self.last_error = None
-                    return response.read().decode(
-                        "utf-8",
-                        errors="ignore"
-                    )
+                    return response.read().decode("utf-8", errors="ignore")
 
             except urllib.error.HTTPError as exc:
                 if exc.code in (403, 429):
@@ -93,7 +82,9 @@ class YouTube:
                 print(
                     "> YouTube fetch failed: HTTP "
                     + str(exc.code)
-                    + " (" + reason + ") for "
+                    + " ("
+                    + reason
+                    + ") for "
                     + url
                 )
 
@@ -107,22 +98,12 @@ class YouTube:
 
             except urllib.error.URLError as exc:
                 self.last_error = "network"
-                print(
-                    "> YouTube fetch failed: "
-                    + str(exc.reason)
-                    + " for "
-                    + url
-                )
+                print("> YouTube fetch failed: " + str(exc.reason) + " for " + url)
                 return ""
 
             except (TimeoutError, OSError) as exc:
                 self.last_error = "network"
-                print(
-                    "> YouTube fetch failed: "
-                    + str(exc)
-                    + " for "
-                    + url
-                )
+                print("> YouTube fetch failed: " + str(exc) + " for " + url)
                 return ""
 
         return ""
@@ -173,48 +154,30 @@ class YouTube:
 
     @staticmethod
     def _title(page):
-        match = re.search(
-            r'"title":"((?:[^"\\]|\\.)*)"\s*,\s*"lengthSeconds"',
-            page
-        )
+        match = re.search(r'"title":"((?:[^"\\]|\\.)*)"\s*,\s*"lengthSeconds"', page)
 
         if match:
             try:
-                return json.loads(
-                    '"' + match.group(1) + '"'
-                ).strip()
+                return json.loads('"' + match.group(1) + '"').strip()
             except (ValueError, json.JSONDecodeError):
-                return html.unescape(
-                    match.group(1)
-                ).strip()
+                return html.unescape(match.group(1)).strip()
 
-        fallback = re.search(
-            r"<title>(.*?)</title>",
-            page,
-            flags=re.S
-        )
+        fallback = re.search(r"<title>(.*?)</title>", page, flags=re.S)
 
         if fallback:
-            return html.unescape(
-                fallback.group(1)
-            ).replace(" - YouTube", "").strip()
+            return html.unescape(fallback.group(1)).replace(" - YouTube", "").strip()
 
         return "this video"
 
     @staticmethod
     def _captions_url(page):
-        match = re.search(
-            r'"captionTracks":(\[.*?\])',
-            page
-        )
+        match = re.search(r'"captionTracks":(\[.*?\])', page)
 
         if not match:
             return None
 
         try:
-            tracks = json.loads(
-                match.group(1)
-            )
+            tracks = json.loads(match.group(1))
         except (ValueError, json.JSONDecodeError):
             return None
 
@@ -222,15 +185,11 @@ class YouTube:
             return None
 
         english = [
-            t for t in tracks
-            if t.get("languageCode", "").lower().startswith("en")
+            t for t in tracks if t.get("languageCode", "").lower().startswith("en")
         ]
 
         # Prefer a human-written track over YouTube's auto captions (asr).
-        manual = [
-            t for t in english
-            if t.get("kind") != "asr"
-        ]
+        manual = [t for t in english if t.get("kind") != "asr"]
 
         chosen = manual or english or tracks
         base_url = chosen[0].get("baseUrl")
@@ -243,11 +202,7 @@ class YouTube:
         if not xml:
             return ""
 
-        pieces = re.findall(
-            r"<text[^>]*>(.*?)</text>",
-            xml,
-            flags=re.S
-        )
+        pieces = re.findall(r"<text[^>]*>(.*?)</text>", xml, flags=re.S)
 
         lines = []
 

@@ -27,34 +27,59 @@ from collections import Counter
 
 from smart import SmartEngine
 
-
 ASSERTIVE_MARKERS = (
-    " is ", " are ", " was ", " were ", " proves ", " shows ",
-    " means ", " causes ", " always ", " never ", " must ",
-    " clearly ", " in fact ", " the truth is ", " actually ",
-    " will ", " has ", " have ",
+    " is ",
+    " are ",
+    " was ",
+    " were ",
+    " proves ",
+    " shows ",
+    " means ",
+    " causes ",
+    " always ",
+    " never ",
+    " must ",
+    " clearly ",
+    " in fact ",
+    " the truth is ",
+    " actually ",
+    " will ",
+    " has ",
+    " have ",
 )
 
 AGREEMENT_MARKERS = (
-    " confirm", " support", " consistent with", " agrees with",
-    " correct", " accurate", " verified", " backed by", " true",
+    " confirm",
+    " support",
+    " consistent with",
+    " agrees with",
+    " correct",
+    " accurate",
+    " verified",
+    " backed by",
+    " true",
     " proven",
 )
 
 CONTRADICTION_MARKERS = (
-    " false", " incorrect", " myth", " debunked", " disputed",
-    " no evidence", " not true", " contradict", " refute",
-    " misleading", " wrong", " unsupported",
+    " false",
+    " incorrect",
+    " myth",
+    " debunked",
+    " disputed",
+    " no evidence",
+    " not true",
+    " contradict",
+    " refute",
+    " misleading",
+    " wrong",
+    " unsupported",
 )
 
 
 def _sentences(text):
     chunks = re.split(r"(?:\n+|(?<=[.!?])\s+)", text or "")
-    return [
-        re.sub(r"\s+", " ", chunk).strip()
-        for chunk in chunks
-        if chunk.strip()
-    ]
+    return [re.sub(r"\s+", " ", chunk).strip() for chunk in chunks if chunk.strip()]
 
 
 class OpinionEngine:
@@ -93,8 +118,7 @@ class OpinionEngine:
 
         for sentence in corroboration:
             overlap = SmartEngine._cosine(
-                claim_vector,
-                Counter(SmartEngine._words(sentence))
+                claim_vector, Counter(SmartEngine._words(sentence))
             )
 
             if overlap < 0.12:
@@ -142,10 +166,7 @@ class OpinionEngine:
         results = []
 
         for claim in claims[:12]:
-            stance, reason, score = cls._stance_for_claim(
-                claim,
-                corroboration
-            )
+            stance, reason, score = cls._stance_for_claim(claim, corroboration)
             results.append((score, claim, stance, reason))
 
         results.sort(key=lambda item: item[0], reverse=True)

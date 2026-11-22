@@ -17,33 +17,145 @@ language.py turns that prose into V.O.I.C.E. rhyme.
 """
 
 import math
+import random
 import re
 from collections import Counter
 
 
 class SmartEngine:
     STOP = {
-        "the","a","an","and","or","of","to","in","on","for",
-        "is","are","was","were","be","been","being","with","as",
-        "by","that","this","it","its","from","at","which","who",
-        "what","when","where","why","how","can","could","would",
-        "should","will","shall","do","does","did","has","have","had",
-        "not","but","than","then","so","such","also","into","about",
-        "over","under","between","through","tell","me","please","my","your",
-        "explain","describe","definition","meaning","means"
+        "the",
+        "a",
+        "an",
+        "and",
+        "or",
+        "of",
+        "to",
+        "in",
+        "on",
+        "for",
+        "is",
+        "are",
+        "was",
+        "were",
+        "be",
+        "been",
+        "being",
+        "with",
+        "as",
+        "by",
+        "that",
+        "this",
+        "it",
+        "its",
+        "from",
+        "at",
+        "which",
+        "who",
+        "what",
+        "when",
+        "where",
+        "why",
+        "how",
+        "can",
+        "could",
+        "would",
+        "should",
+        "will",
+        "shall",
+        "do",
+        "does",
+        "did",
+        "has",
+        "have",
+        "had",
+        "not",
+        "but",
+        "than",
+        "then",
+        "so",
+        "such",
+        "also",
+        "into",
+        "about",
+        "over",
+        "under",
+        "between",
+        "through",
+        "tell",
+        "me",
+        "please",
+        "my",
+        "your",
+        "explain",
+        "describe",
+        "definition",
+        "meaning",
+        "means",
+    }
+
+    # Several phrasings per question type so repeated questions don't all
+    # come back wrapped in the exact same boilerplate lead-in.
+    LEAD_PHRASES = {
+        "definition": (
+            "{topic} is ",
+            "In short, {topic} is ",
+            "Put simply, {topic} is ",
+        ),
+        "cause": (
+            "The main explanation for {topic} is ",
+            "{topic} mostly comes down to this: ",
+            "The clearest cause behind {topic} is ",
+        ),
+        "process": (
+            "The basic process behind {topic} works like this: ",
+            "Here is how {topic} actually works: ",
+            "{topic} comes down to this process: ",
+        ),
+        "comparison": (
+            "The important comparison involving {topic} is ",
+            "What matters most when weighing {topic} is ",
+        ),
+        "person": (
+            "The clearest account of {topic} is ",
+            "Here is what's well-established about {topic}: ",
+        ),
+        "time": (
+            "The clearest timeline for {topic} is ",
+            "On timing, {topic}: ",
+        ),
+        "place": (
+            "The clearest location information for {topic} is ",
+            "Geographically, {topic}: ",
+        ),
+        "general": (
+            "The clearest answer about {topic} is ",
+            "On {topic}, the strongest evidence points to this: ",
+            "Here's what the evidence says about {topic}: ",
+        ),
     }
 
     JUNK_MARKERS = (
-        "skip to main content", "create an account", "sign in",
-        "subscribe", "newsletter", "cookie policy", "external links",
-        "related entries", "share this", "previous next",
-        "table of contents", "edit source", "jump to",
+        "skip to main content",
+        "create an account",
+        "sign in",
+        "subscribe",
+        "newsletter",
+        "cookie policy",
+        "external links",
+        "related entries",
+        "share this",
+        "previous next",
+        "table of contents",
+        "edit source",
+        "jump to",
     )
 
     @classmethod
     def _words(cls, text):
         return [
-            w for w in re.findall(r"[a-zA-Z']+", text.lower())
+            w
+            for w in re.findall(r"[a-zA-Z']+", text.lower())
             if w not in cls.STOP and len(w) > 2
         ]
 
@@ -71,7 +183,9 @@ class SmartEngine:
         s = re.sub(r"https?://\S+", " ", s)
         s = re.sub(
             r"\|\s*(last|first|year|title|publisher|location|volume|pages)\s*=.*",
-            " ", s, flags=re.I
+            " ",
+            s,
+            flags=re.I,
         )
         s = re.sub(r"\s+", " ", s).strip()
         low = s.lower()
@@ -99,9 +213,7 @@ class SmartEngine:
             return "cause"
         if re.match(r"^(how does|how do|how is|how are|how can)\b", q):
             return "process"
-        if any(x in q for x in (
-            "difference between", "compare", "versus", " vs "
-        )):
+        if any(x in q for x in ("difference between", "compare", "versus", " vs ")):
             return "comparison"
         if re.match(r"^(who is|who was|who are)\b", q):
             return "person"
@@ -135,10 +247,7 @@ class SmartEngine:
                 return name
 
         words = re.findall(r"[a-zA-Z][a-zA-Z'-]+", q)
-        useful = [
-            w for w in words
-            if w.lower() not in cls.STOP
-        ]
+        useful = [w for w in words if w.lower() not in cls.STOP]
         return " ".join(useful[:7]) or "this subject"
 
     @classmethod
@@ -154,21 +263,15 @@ class SmartEngine:
                 if i != j:
                     sim[i][j] = cls._cosine(vectors[i], vectors[j])
 
-        out_sum = [
-            sum(row) or 1.0
-            for row in sim
-        ]
+        out_sum = [sum(row) or 1.0 for row in sim]
 
         scores = [1.0 / n] * n
 
         for _ in range(10):
             scores = [
                 0.15 / n
-                + 0.85 * sum(
-                    (sim[j][i] / out_sum[j]) * scores[j]
-                    for j in range(n)
-                    if j != i
-                )
+                + 0.85
+                * sum((sim[j][i] / out_sum[j]) * scores[j] for j in range(n) if j != i)
                 for i in range(n)
             ]
 
@@ -176,113 +279,90 @@ class SmartEngine:
 
     @classmethod
     def rank(cls, question, facts, limit=6, avoid=None):
-        q_vector = Counter(
-            cls._words(question)
-        )
+        q_vector = Counter(cls._words(question))
 
         pool = []
 
         for fact in facts:
-            sentence = cls.clean_evidence(
-                fact.get("sentence", "")
-            )
+            sentence = cls.clean_evidence(fact.get("sentence", ""))
 
             if not 45 <= len(sentence) <= 650:
                 continue
 
-            pool.append({
-                "sentence": sentence,
-                "base": float(
-                    fact.get(
-                        "final_score",
-                        fact.get("score", 0)
-                    )
-                ),
-                "source": fact.get("source", ""),
-                "title": fact.get("title", "")
-            })
+            pool.append(
+                {
+                    "sentence": sentence,
+                    "base": float(fact.get("final_score", fact.get("score", 0))),
+                    "source": fact.get("source", ""),
+                    "title": fact.get("title", ""),
+                }
+            )
 
         if not pool:
             return []
 
-        vectors = [
-            Counter(cls._words(item["sentence"]))
-            for item in pool
-        ]
+        vectors = [Counter(cls._words(item["sentence"])) for item in pool]
 
         centrality = cls._centrality(vectors)
 
-        avoid_vectors = [
-            Counter(cls._words(text))
-            for text in (avoid or [])
-        ]
+        avoid_vectors = [Counter(cls._words(text)) for text in (avoid or [])]
 
         explanation_markers = (
-            " is ", " are ", " means ", " refers to ",
-            " because ", " occurs ", " consists of ",
-            " used to ", " allows ", " causes ",
-            " results in ", " known as ", " defined as ",
-            " happens when ", " unlike ", " whereas "
+            " is ",
+            " are ",
+            " means ",
+            " refers to ",
+            " because ",
+            " occurs ",
+            " consists of ",
+            " used to ",
+            " allows ",
+            " causes ",
+            " results in ",
+            " known as ",
+            " defined as ",
+            " happens when ",
+            " unlike ",
+            " whereas ",
         )
 
         kind = cls.question_type(question)
         topic = cls.topic(question)
 
-        for item, vec, cen in zip(
-            pool, vectors, centrality
-        ):
+        for item, vec, cen in zip(pool, vectors, centrality):
             sentence = item["sentence"]
             low = " " + sentence.lower() + " "
 
-            relevance = cls._cosine(
-                vec,
-                q_vector
-            )
+            relevance = cls._cosine(vec, q_vector)
 
-            explanation = sum(
-                0.8 for marker in explanation_markers
-                if marker in low
-            )
+            explanation = sum(0.8 for marker in explanation_markers if marker in low)
 
             # Topic presence matters more than accidental common words.
-            topic_overlap = len(
-                set(cls._words(topic))
-                & set(cls._words(sentence))
-            )
+            topic_overlap = len(set(cls._words(topic)) & set(cls._words(sentence)))
 
             topic_bonus = topic_overlap * 1.15
 
             definition_bonus = 0.0
             if kind == "definition":
                 if re.search(
-                    r"\b" + re.escape(topic) +
-                    r"\s+(?:is|are|refers to|means)\b",
+                    r"\b" + re.escape(topic) + r"\s+(?:is|are|refers to|means)\b",
                     sentence,
-                    flags=re.I
+                    flags=re.I,
                 ):
                     definition_bonus += 5.0
 
-                if sentence.lower().startswith(
-                    topic.lower() + " is"
-                ):
+                if sentence.lower().startswith(topic.lower() + " is"):
                     definition_bonus += 3.0
 
             junk = 0.0
 
-            if any(marker in low for marker in (
-                "isbn", "doi:", "publisher", "references"
-            )):
+            if any(
+                marker in low for marker in ("isbn", "doi:", "publisher", "references")
+            ):
                 junk += 4.0
 
             repeat = 2.0 * max(
-                (
-                    cls._cosine(
-                        vec,
-                        av
-                    )
-                    for av in avoid_vectors
-                ),
-                default=0.0
+                (cls._cosine(vec, av) for av in avoid_vectors), default=0.0
             )
 
             item["vector"] = vec
@@ -297,10 +377,7 @@ class SmartEngine:
                 - repeat
             )
 
-        pool.sort(
-            key=lambda item: item["score"],
-            reverse=True
-        )
+        pool.sort(key=lambda item: item["score"], reverse=True)
 
         selected = []
         used_sources = set()
@@ -312,30 +389,17 @@ class SmartEngine:
 
             for item in pool:
                 redundancy = max(
-                    (
-                        cls._cosine(
-                            item["vector"],
-                            old["vector"]
-                        )
-                        for old in selected
-                    ),
-                    default=0.0
+                    (cls._cosine(item["vector"], old["vector"]) for old in selected),
+                    default=0.0,
                 )
 
                 source_bonus = (
                     0.45
-                    if (
-                        item["source"]
-                        and item["source"] not in used_sources
-                    )
+                    if (item["source"] and item["source"] not in used_sources)
                     else 0.0
                 )
 
-                mmr = (
-                    0.80 * item["score"]
-                    - 0.20 * redundancy
-                    + source_bonus
-                )
+                mmr = 0.80 * item["score"] - 0.20 * redundancy + source_bonus
 
                 if mmr > best_score:
                     best = item
@@ -344,16 +408,11 @@ class SmartEngine:
             selected.append(best)
 
             if best["source"]:
-                used_sources.add(
-                    best["source"]
-                )
+                used_sources.add(best["source"])
 
             pool.remove(best)
 
-        return [
-            item["sentence"]
-            for item in selected
-        ]
+        return [item["sentence"] for item in selected]
 
     @classmethod
     def _definition_clause(cls, topic, evidence):
@@ -367,9 +426,18 @@ class SmartEngine:
         candidates = []
 
         definition_quality = (
-            "study", "understanding", "patterns", "structure",
-            "numbers", "quantities", "relationships", "system",
-            "process", "field", "branch", "discipline"
+            "study",
+            "understanding",
+            "patterns",
+            "structure",
+            "numbers",
+            "quantities",
+            "relationships",
+            "system",
+            "process",
+            "field",
+            "branch",
+            "discipline",
         )
 
         for sentence in evidence:
@@ -378,10 +446,9 @@ class SmartEngine:
                 continue
 
             explicit = re.search(
-                r"\b" + topic_pattern +
-                r"\s+(?:is|are|refers to|means)\s+(.+)",
+                r"\b" + topic_pattern + r"\s+(?:is|are|refers to|means)\s+(.+)",
                 s,
-                flags=re.I
+                flags=re.I,
             )
 
             if explicit:
@@ -391,7 +458,7 @@ class SmartEngine:
                     r"\b(?:It also|It is also|Today|For example|According to)\b",
                     clause,
                     maxsplit=1,
-                    flags=re.I
+                    flags=re.I,
                 )[0]
 
                 clause = clause.strip(" .,:;")
@@ -408,28 +475,23 @@ class SmartEngine:
                     if any(
                         word in clause.lower()
                         for word in (
-                            "widely used", "important because",
-                            "essential in", "used throughout"
+                            "widely used",
+                            "important because",
+                            "essential in",
+                            "used throughout",
                         )
                     ):
                         penalty += 4
 
-                    candidates.append(
-                        (quality - penalty, clause)
-                    )
+                    candidates.append((quality - penalty, clause))
 
         if candidates:
-            candidates.sort(
-                key=lambda item: (item[0], -len(item[1])),
-                reverse=True
-            )
+            candidates.sort(key=lambda item: (item[0], -len(item[1])), reverse=True)
             return candidates[0][1]
 
         # Fallback: choose a sentence that actually discusses the topic
         # and contains explanatory language.
-        topic_words = set(
-            cls._words(topic)
-        )
+        topic_words = set(cls._words(topic))
 
         fallback = []
 
@@ -443,24 +505,22 @@ class SmartEngine:
             explanation = sum(
                 marker in (" " + s.lower() + " ")
                 for marker in (
-                    " is ", " are ", " means ",
-                    " refers to ", " studies ",
-                    " describes "
+                    " is ",
+                    " are ",
+                    " means ",
+                    " refers to ",
+                    " studies ",
+                    " describes ",
                 )
             )
 
-            fallback.append(
-                (-explanation, len(s), s)
-            )
+            fallback.append((-explanation, len(s), s))
 
         if fallback:
             fallback.sort()
             return fallback[0][2].rstrip(" .")
 
-        return (
-            "the subject described by the strongest "
-            "available evidence"
-        )
+        return "the subject described by the strongest " "available evidence"
 
     @classmethod
     def synthesize(cls, topic, evidence, question=None):
@@ -473,38 +533,41 @@ class SmartEngine:
         ranked = cls.rank(
             question,
             [
-                {
-                    "sentence": sentence,
-                    "score": 1.0,
-                    "source": "research"
-                }
+                {"sentence": sentence, "score": 1.0, "source": "research"}
                 for sentence in evidence
             ],
-            limit=6
+            limit=6,
         )
 
         if not ranked:
             return ""
 
+        # A deterministic-per-topic RNG keeps repeated questions about
+        # the same topic consistent within a run, while different topics
+        # still get different phrasing instead of one fixed template.
+        rng = random.Random(f"{kind}:{topic.lower()}")
+
         if kind == "definition":
-            lead = (
-                f"{topic.capitalize()} is "
-                + cls._definition_clause(
-                    topic,
-                    ranked
-                )
-            )
+            lead = rng.choice(cls.LEAD_PHRASES["definition"]).format(
+                topic=topic.capitalize()
+            ) + cls._definition_clause(topic, ranked)
 
             # Add useful breadth: branch/use/application sentences.
             extras = [
-                s for s in ranked
+                s
+                for s in ranked
                 if any(
                     x in s.lower()
                     for x in (
-                        "branch", "area", "used in",
-                        "application", "science",
-                        "engineering", "problem-solving",
-                        "patterns", "structures"
+                        "branch",
+                        "area",
+                        "used in",
+                        "application",
+                        "science",
+                        "engineering",
+                        "problem-solving",
+                        "patterns",
+                        "structures",
                     )
                 )
             ]
@@ -512,147 +575,98 @@ class SmartEngine:
         elif kind == "cause":
             cause = next(
                 (
-                    s for s in ranked
+                    s
+                    for s in ranked
                     if any(
                         x in s.lower()
                         for x in (
-                            "because", "causes", "caused",
-                            "results", "leads to", "due to"
+                            "because",
+                            "causes",
+                            "caused",
+                            "results",
+                            "leads to",
+                            "due to",
                         )
                     )
                 ),
-                ranked[0]
+                ranked[0],
             )
 
-            lead = (
-                f"The main explanation for {topic} is "
-                + cause
-            )
-            extras = ranked[1:]
-
-        elif kind == "process":
-            lead = (
-                f"The basic process behind {topic} is "
-                + ranked[0]
-            )
-            extras = ranked[1:]
-
-        elif kind == "comparison":
-            lead = (
-                f"The important comparison involving {topic} is "
-                + ranked[0]
-            )
-            extras = ranked[1:]
-
-        elif kind == "person":
-            lead = (
-                f"The clearest account of {topic} is "
-                + ranked[0]
-            )
-            extras = ranked[1:]
-
-        elif kind == "time":
-            lead = (
-                f"The clearest timeline for {topic} is "
-                + ranked[0]
-            )
-            extras = ranked[1:]
-
-        elif kind == "place":
-            lead = (
-                f"The clearest location information for {topic} is "
-                + ranked[0]
-            )
+            lead = rng.choice(cls.LEAD_PHRASES["cause"]).format(topic=topic) + cause
             extras = ranked[1:]
 
         else:
-            lead = (
-                f"The clearest answer about {topic} is "
-                + ranked[0]
-            )
+            lead = rng.choice(cls.LEAD_PHRASES[kind]).format(topic=topic) + ranked[0]
             extras = ranked[1:]
 
         pieces = [lead]
+        seen_extra = {lead.lower()}
 
-        for sentence in extras[:3]:
+        for sentence in extras[:4]:
             clean = cls.clean_evidence(sentence)
 
             if not clean:
                 continue
 
-            # Avoid adding a detail that is essentially the same sentence.
-            if clean.lower() in lead.lower():
+            key = clean.lower()
+
+            # Avoid a detail that repeats the lead, or repeats an extra
+            # already picked (near-duplicate phrasing from another page).
+            if key in lead.lower():
                 continue
+
+            if any(
+                cls._cosine(Counter(cls._words(key)), Counter(cls._words(prior))) > 0.75
+                for prior in seen_extra
+            ):
+                continue
+
+            seen_extra.add(key)
 
             if len(clean) > 280:
                 clean = clean[:277].rsplit(" ", 1)[0] + "..."
 
             pieces.append(clean)
 
+            if len(pieces) >= 4:
+                break
+
         return " || ".join(pieces)
 
     @classmethod
     def answer(cls, question, facts, avoid=None):
-        evidence = cls.rank(
-            question,
-            facts,
-            limit=8,
-            avoid=avoid
-        )
-        return cls.synthesize(
-            cls.topic(question),
-            evidence,
-            question=question
-        )
+        evidence = cls.rank(question, facts, limit=8, avoid=avoid)
+        return cls.synthesize(cls.topic(question), evidence, question=question)
 
     @classmethod
     def from_memory(cls, question, learned_topics):
         if not learned_topics:
             return []
 
-        q_vector = set(
-            cls._words(question)
-        )
+        q_vector = set(cls._words(question))
 
         candidates = []
 
         for topic, entries in learned_topics.items():
-            topic_words = set(
-                cls._words(topic)
-            )
+            topic_words = set(cls._words(topic))
 
-            overlap = len(
-                q_vector & topic_words
-            )
+            overlap = len(q_vector & topic_words)
 
             if overlap == 0:
                 continue
 
             for entry in entries:
                 if isinstance(entry, dict):
-                    sentence = entry.get(
-                        "sentence",
-                        ""
-                    )
+                    sentence = entry.get("sentence", "")
                 else:
                     sentence = str(entry)
 
-                sentence = cls.clean_evidence(
-                    sentence
-                )
+                sentence = cls.clean_evidence(sentence)
 
                 if sentence:
-                    candidates.append(
-                        (overlap, sentence)
-                    )
+                    candidates.append((overlap, sentence))
 
-        candidates.sort(
-            key=lambda item: (
-                item[0],
-                len(item[1])
-            ),
-            reverse=True
-        )
+        candidates.sort(key=lambda item: (item[0], len(item[1])), reverse=True)
 
         result = []
         seen = set()
