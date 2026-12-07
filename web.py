@@ -1,10 +1,4 @@
-"""
-V.O.I.C.E. WEB LAYER
---------------------
-Text cleanup helpers and the plain-urllib web client (search + page
-fetch). Pulled out of voice.py so other modules (youtube.py) can use
-the same HTTP/text plumbing without importing voice.py itself.
-"""
+
 
 import base64
 import html
