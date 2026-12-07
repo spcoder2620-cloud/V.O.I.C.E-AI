@@ -1,18 +1,5 @@
 #!/usr/bin/env python3
-"""
-V.O.I.C.E. — TEXT-ONLY EDITION
-==============================
 
-No popup.
-No speech.
-No external Python packages.
-No API key.
-
-This is the current text brain:
-    voice.py  -> conversation, memory, browsing
-    smart.py  -> evidence ranking and answer synthesis
-    language.py -> personality and rhyme
-"""
 
 import json
 import random
